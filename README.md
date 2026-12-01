@@ -149,7 +149,7 @@ To release a new version:
    git push origin vX.Y.Z
    ```
 
-The [Release workflow](.github/workflows/release.yml) then builds the zip, publishes the GitHub release with that version's changelog section, and uploads the same zip and notes to CurseForge, marked with the newest WoW Forever game version. Tags ending in `-beta` or `-alpha` are published as beta or alpha. To publish an existing tag again, use **Actions > Release > Run workflow** and enter the tag.
+The [Release workflow](.github/workflows/release.yml) then runs the [BigWigs packager](https://github.com/BigWigsMods/packager) (settings in `.pkgmeta`): it builds the zip, publishes the GitHub release with the changelog, and uploads the same zip and changelog to CurseForge for WoW Forever. Tags with `beta` or `alpha` in them are published as beta or alpha.
 
 ## Credits
 

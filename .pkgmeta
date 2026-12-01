@@ -1,0 +1,10 @@
+package-as: EmergencyAnnounce
+
+# The libraries are already in Libs (official Ace3 release), so no externals.
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - build.ps1
