@@ -5,6 +5,10 @@
 --     Regeneration...): tell your group.
 -- Only successful casts are announced, so pressing the key repeatedly, being
 -- out of range or on cooldown never sends anything.
+-- Where the group message goes is LibSink's job: by default its "Group" channel
+-- (party chat in a party, raid chat in a raid, instance chat in groups the
+-- game made), or whatever the player picks on the options page. The whisper
+-- is sent by the addon itself.
 -- The spells are in Spells.lua, the options in Options.lua.
 --
 -- Copyright (C) 2026 Garreth Stonecrash
@@ -15,11 +19,40 @@
 local ADDON, ns = ...
 
 -- The addon object. AceAddon turns ns into it, so every file reaches it as ns.
--- AceConsole adds Print and RegisterChatCommand.
-local EA = LibStub("AceAddon-3.0"):NewAddon(ns, ADDON, "AceConsole-3.0")
+-- AceConsole adds Print and RegisterChatCommand; LibSink adds Pour, which
+-- sends a message wherever the player chose.
+local EA = LibStub("AceAddon-3.0"):NewAddon(ns, ADDON, "AceConsole-3.0", "LibSink-2.0")
 
 -- All player-facing text, looked up by its English wording (Locales\enUS.lua).
 local L = LibStub("AceLocale-3.0"):GetLocale(ADDON)
+
+-- Settings, per profile:
+--   whisper: whisper the person you cast a protective cooldown on (never yourself)
+--   whisperText, groupText: protective cooldowns on others, the whisper and
+--                           the group message
+--   selfText: your own defensive cooldowns, the group message
+--   spells: each spell on or off, by its key ("bop" = true...), filled in
+--           from Spells.lua
+--   sink: where the group message goes, kept by LibSink (its output and that
+--         output's sub section)
+local defaults = {
+    profile = {
+        whisper = true,
+        whisperText = L["{spell} on you!"],
+        groupText = L["{spell} on {target}"],
+        selfText = L["Used {spell}!"],
+        spells = {},
+        sink = { sink20OutputSink = "Channel" },
+    },
+}
+
+-- LibSink's "Group" channel, by the name LibSink gives it in the game's
+-- language: its settings keep a channel by that name.
+local function groupChannel()
+    for name, channel in pairs(LibStub("LibSink-2.0").channelMapping) do
+        if channel == "GROUP" then return name end
+    end
+end
 
 -- Your class's spells from Spells.lua, by their name in your language. A cast
 -- is looked up here by name, so every rank of a spell finds the same entry.
@@ -37,11 +70,6 @@ local me
 -- { guid = cast ID, spell = chat link, target = name (nil: on yourself),
 --   kind = "help"/"self", at = time pressed }. nil when nothing is waiting.
 local pending
-
--- Forever can hide some values from addons; comparing a hidden value is an error.
-local function readable(v)
-    return not issecretvalue(v)
-end
 
 -- A spell's name in the player's language, from its spell ID.
 local spellName = C_Spell.GetSpellName
@@ -72,43 +100,39 @@ function EA:ClassSpells()
     return ns.SPELLS[class] or {}
 end
 
--- Fill {spell} and {target} into a message. Any other {word}, such as the
--- raid markers {skull} or {star}, is left for the game's chat to handle.
-function EA:Fill(text, spell, target)
-    return (text:gsub("{(%a+)}", function(k)
-        if k == "spell" then return spell elseif k == "target" then return target end
-    end))
+-- Fill a message's {words} from values ({ spell = ..., target = ... }). Any
+-- other {word}, such as the raid markers {skull} or {star}, is left for the
+-- game's chat to handle.
+function EA:Fill(text, values)
+    return (text:gsub("{(%a+)}", values))
 end
 
--- AceAddon calls this once, when the addon has loaded: set up the saved
--- settings and the options page.
 function EA:OnInitialize()
     -- Each spell's default on/off, by its key ("bop" = true...).
-    local spells = {}
     for _, list in pairs(ns.SPELLS) do
-        for _, s in ipairs(list) do spells[s.key] = s.on end
+        for _, s in ipairs(list) do defaults.profile.spells[s.key] = s.on end
     end
     -- Saved settings in EmergencyAnnounceDB, with profiles. `true` makes every
     -- character start on the shared "Default" profile.
-    self.db = LibStub("AceDB-3.0"):New("EmergencyAnnounceDB", {
-        profile = {
-            whisper = true,                       -- whisper the person you cast a protective cooldown on (never yourself)
-            group = true,                         -- party / raid / instance chat, for both kinds
-            raid = "raid",                        -- in a raid: "raid", "warning", "subgroup" or "off"
-            whisperText = L["{spell} on you!"],   -- protective cooldowns on others: the whisper
-            groupText = L["{spell} on {target}"], -- protective cooldowns on others: the group message
-            selfText = L["Used {spell}!"],        -- your own defensive cooldowns: the group message
-            spells = spells,                      -- each spell on or off, by key
-        },
-    }, true)
+    defaults.profile.sink.sink20ScrollArea = groupChannel()
+    self.db = LibStub("AceDB-3.0"):New("EmergencyAnnounceDB", defaults, true)
+    -- LibSink reads and writes the current profile's choice.
+    self:UseProfile()
+    self.db.RegisterCallback(self, "OnProfileChanged", "UseProfile")
+    self.db.RegisterCallback(self, "OnProfileCopied", "UseProfile")
+    self.db.RegisterCallback(self, "OnProfileReset", "UseProfile")
     self:SetupOptions()
+end
+
+-- Point LibSink at the current profile's choice of where messages go.
+function EA:UseProfile()
+    self:SetSinkStorage(self.db.profile.sink)
 end
 
 -- AceAddon calls this when you log in: read your name, learn the spell names
 -- and start listening for casts.
 function EA:OnEnable()
     me = UnitName("player")
-    self.playerName = me   -- for the previews in Options.lua
 
     -- Each spell's name, looked up once and kept on its entry as `name`. Every
     -- class's spells get one, since the options previews borrow other classes'
@@ -119,13 +143,42 @@ function EA:OnEnable()
     for _, s in ipairs(self:ClassSpells()) do byName[s.name] = s end
 
     -- Only your own casts: the game itself filters these events to "player",
-    -- so other players' casts never reach the addon. Each event calls the
-    -- method of the same name below.
+    -- so other players' casts never reach the addon (AceEvent can't filter by
+    -- unit). Each event calls the method of the same name below.
     local frame = CreateFrame("Frame")
     frame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     frame:SetScript("OnEvent", function(_, event, ...) self[event](self, ...) end)
 end
+
+-- Chat ------------------------------------------------------------------------
+
+-- Whether the messages go to a chat channel (and not just to your own screen).
+function EA:ToChat()
+    return self.db.profile.sink.sink20OutputSink == "Channel"
+end
+
+-- Send one message through LibSink. Returns false if it goes to a chat channel
+-- and the game is blocking addon chat right now or refuses the message.
+local function send(msg)
+    if EA:ToChat() and C_ChatInfo.InChatMessagingLockdown() then return false end
+    return (pcall(EA.Pour, EA, msg))
+end
+
+-- Whisper one player (who: their name, with their realm if it isn't yours).
+-- Returns false if the game is blocking addon chat right now or refuses the
+-- message.
+local function whisper(msg, who)
+    if C_ChatInfo.InChatMessagingLockdown() then return false end
+    return (pcall(C_ChatInfo.SendChatMessage, msg, "WHISPER", nil, who))
+end
+
+-- Say in your own chat that a message wasn't sent.
+local function blocked(msg)
+    EA:Print(L["Chat is blocked, so this wasn't announced: %s"]:format(msg))
+end
+
+-- Announcing ------------------------------------------------------------------
 
 -- The unit for a name we can see (you, group, target, mouseover, focus), so an
 -- NPC never gets whispered and players from other realms get their full name.
@@ -140,40 +193,14 @@ local function findUnit(name)
     end
     for _, unit in ipairs(units) do
         -- short: "Thrall". full: "Thrall-Realm" for players from another realm.
+        -- Forever can hide some values from addons ("secret" values); comparing
+        -- one, or using it in an `if`, is an error, so issecretvalue is asked first.
         local short, full = UnitName(unit), GetUnitName(unit, true)
-        if readable(short) and readable(full) and (short == name or full == name) and UnitIsPlayer(unit) then
+        if not issecretvalue(short) and not issecretvalue(full) and (short == name or full == name)
+            and UnitIsPlayer(unit) then
             return unit
         end
     end
-end
-
--- Send one chat message. channel: "WHISPER", "PARTY", "RAID"...; who: the
--- player to whisper. Returns false if the game is blocking addon chat right
--- now or refuses the message, so the caller can tell the player instead of
--- showing a Lua error.
-local function send(msg, channel, who)
-    if C_ChatInfo.InChatMessagingLockdown() then return false end
-    return (pcall(C_ChatInfo.SendChatMessage, msg, channel, nil, who))
-end
-
--- Where the group message goes, or nil for nowhere. In a raid the player
--- chooses (raidChoice): raid chat, raid warning (only raid leader and
--- assistants may send it, so anyone else falls back to raid chat), their own
--- subgroup (party chat), or nothing.
-local function groupChannel(raidChoice)
-    -- A group the game made for you (dungeon finder, battleground).
-    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and not IsInGroup(LE_PARTY_CATEGORY_HOME) then
-        return "INSTANCE_CHAT"
-    end
-    if IsInRaid() then
-        if raidChoice == "off" then return nil end
-        if raidChoice == "subgroup" then return "PARTY" end
-        if raidChoice == "warning" and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
-            return "RAID_WARNING"
-        end
-        return "RAID"
-    end
-    if IsInGroup() then return "PARTY" end
 end
 
 -- Send the messages for one successful cast. spell: the spell's chat link;
@@ -181,11 +208,12 @@ end
 -- (protective cooldown on others) or "self" (your own defensive cooldown).
 function EA:Announce(spell, target, kind)
     local p = self.db.profile   -- the current profile's settings
-    local channel = p.group and groupChannel(p.raid)   -- nil: no group message
+    local inGroup = IsInGroup()   -- not in a group: no group message, nobody to tell
     if kind == "self" then
         -- Your own defensive cooldown: the group needs to know, there's nobody to whisper.
-        if channel and not send(self:Fill(p.selfText, spell, me), channel) then
-            self:Print(L["Chat was blocked, so %s wasn't announced."]:format(spell))
+        if inGroup then
+            local text = self:Fill(p.selfText, { spell = spell, target = me })
+            if not send(text) then blocked(text) end
         end
         return
     end
@@ -195,17 +223,16 @@ function EA:Announce(spell, target, kind)
     -- unit, never by name: a cast can carry your name with your surname.
     local unit = target and findUnit(target)
     local mine = unit and UnitIsUnit(unit, "player")
-    local isMe = not target or (readable(mine) and mine)
-    local who = isMe and L["myself"] or target   -- the name the group message shows
-    local ok = true                              -- false once any message fails
+    local isMe = not target or (not issecretvalue(mine) and mine)
     if p.whisper and unit and not isMe then
-        ok = send(self:Fill(p.whisperText, spell, target), "WHISPER", GetUnitName(unit, true)) and ok
+        local text = self:Fill(p.whisperText, { spell = spell, target = target })
+        if not whisper(text, GetUnitName(unit, true)) then blocked(text) end
     end
-    if channel then
-        ok = send(self:Fill(p.groupText, spell, who), channel) and ok
-    end
-    if not ok then
-        self:Print(L["Chat was blocked, so %s on %s wasn't announced."]:format(spell, who))
+    if inGroup then
+        -- The name the group message shows.
+        local who = isMe and L["myself"] or target
+        local text = self:Fill(p.groupText, { spell = spell, target = who })
+        if not send(text) then blocked(text) end
     end
 end
 
@@ -216,7 +243,7 @@ end
 -- this one cast; spellID: the exact rank cast. (The first value, the unit, is
 -- always "player".)
 function EA:UNIT_SPELLCAST_SENT(_, target, castGUID, spellID)
-    if not (readable(target) and readable(castGUID) and readable(spellID)) then return end
+    if issecretvalue(target) or issecretvalue(castGUID) or issecretvalue(spellID) then return end
     local s = entryFor(spellID)   -- the spell's entry, or false if we don't announce it
     if not s or not self.db.profile.spells[s.key] then return end
     -- Your own defensive cooldowns, and casts sent without a target, are on you.
@@ -228,7 +255,7 @@ end
 -- castGUID must match the cast remembered at SENT, within 5 seconds.
 -- (The first value, the unit, is always "player".)
 function EA:UNIT_SPELLCAST_SUCCEEDED(_, castGUID)
-    if not readable(castGUID) or not pending or pending.guid ~= castGUID then return end
+    if issecretvalue(castGUID) or not pending or pending.guid ~= castGUID then return end
     local cast = pending
     pending = nil
     if GetTime() - cast.at < 5 then self:Announce(cast.spell, cast.target, cast.kind) end

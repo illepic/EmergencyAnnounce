@@ -1,8 +1,8 @@
 -- The options page (Esc > Options > AddOns > EmergencyAnnounce) and the /ea
 -- commands, both built by AceConfig from the one table below. Your class's
 -- spells appear in two sections: protective cooldowns on others and your own
--- defensive cooldowns, each with its own wording. Profiles come from
--- AceDBOptions.
+-- defensive cooldowns, each with its own wording. The Output section (where
+-- the group message goes) comes from LibSink, Profiles from AceDBOptions.
 
 -- ADDON: this addon's folder name. ns: the table shared by this addon's files.
 local ADDON, ns = ...
@@ -20,12 +20,19 @@ local TRIM = { 0.07, 0.93, 0.07, 0.93 }
 -- spell link (about 60 bytes) and the target's name.
 local MAX_TEXT = 150
 
--- Checks a message typed in the options or with /ea ...text. AceConfig shows
--- a returned string as the error and keeps the old text; true accepts it.
-local function checkText(_, value)
-    if not value:find("{spell}", 1, true) then return L["The text needs {spell} in it."] end
-    if #value > MAX_TEXT then return L["Keep the text to %d characters or fewer."]:format(MAX_TEXT) end
-    return true
+-- Makes the check for a message typed in the options or with /ea ...text.
+-- placeholder: what the text must have in it ("{spell}"), or nil when it only
+-- can't be empty. AceConfig shows a returned string as the error and keeps
+-- the old text; true accepts it.
+local function textCheck(placeholder)
+    return function(_, value)
+        if strtrim(value) == "" then return L["The text can't be empty."] end
+        if placeholder and not value:find(placeholder, 1, true) then
+            return L["The text needs %s in it."]:format(placeholder)
+        end
+        if #value > MAX_TEXT then return L["Keep the text to %d characters or fewer."]:format(MAX_TEXT) end
+        return true
+    end
 end
 
 -- The game's own icon for a spell (its first rank), for its checkbox.
@@ -67,22 +74,31 @@ end
 -- (chatType: "WHISPER_INFORM", "PARTY"...).
 local function inChatColor(chatType, text)
     local c = ChatTypeInfo[chatType]   -- the colour, as r, g, b from 0 to 1
-    -- One colour channel from 0-1 to 0-255, for the |cffRRGGBB colour code.
-    local function byte(v) return math.floor(v * 255 + 0.5) end
-    return ("|cff%02x%02x%02x%s|r"):format(byte(c.r), byte(c.g), byte(c.b), text)
+    return CreateColor(c.r, c.g, c.b):WrapTextInColorCode(text)
 end
 
--- How a message will look in chat, for the live previews under the text boxes.
--- field: which message, "whisperText", "groupText" or "selfText".
-local function previewLine(field)
-    local p, me = EA.db.profile, EA.playerName   -- settings, your name
-    if field == "whisperText" then
-        local msg = EA:Fill(p.whisperText, exampleSpell("help"), L["Friend"])
-        return inChatColor("WHISPER_INFORM", L["To %s: %s"]:format(L["Friend"], msg))
-    end
-    local text = field == "selfText" and EA:Fill(p.selfText, exampleSpell("self"), me)
-        or EA:Fill(p.groupText, exampleSpell("help"), L["Friend"])
-    return inChatColor("PARTY", L["[Party] %s: %s"]:format(me, text))
+-- A message written as a party line from you, for the live previews under the
+-- text boxes.
+local function previewLine(text)
+    return inChatColor("PARTY", L["[Party] %s: %s"]:format(UnitName("player"), text))
+end
+
+-- The whisper with an example spell and name filled in, as you'd see it.
+local function exampleWhisper()
+    local text = EA:Fill(EA.db.profile.whisperText, { spell = exampleSpell("help"), target = L["Friend"] })
+    return inChatColor("WHISPER_INFORM", L["To %s: %s"]:format(L["Friend"], text))
+end
+
+-- The group message for a protective cooldown on someone, with an example
+-- spell and name filled in.
+local function exampleGroup()
+    return EA:Fill(EA.db.profile.groupText, { spell = exampleSpell("help"), target = L["Friend"] })
+end
+
+-- The group message for your own defensive cooldown, with an example spell
+-- filled in.
+local function exampleSelf()
+    return EA:Fill(EA.db.profile.selfText, { spell = exampleSpell("self"), target = UnitName("player") })
 end
 
 -- The Preview button and /ea test: print your messages, filled in with your
@@ -91,11 +107,11 @@ function EA:Preview()
     local p = self.db.profile
     local help, own = firstOf("help"), firstOf("self")   -- nil if your class has none of that kind
     if help then
-        self:Print(L["Whisper: %s"]:format(self:Fill(p.whisperText, help, L["Friend"])))
-        self:Print(L["Group: %s"]:format(self:Fill(p.groupText, help, L["Friend"])))
+        self:Print(L["Whisper: %s"]:format(self:Fill(p.whisperText, { spell = help, target = L["Friend"] })))
+        self:Print(L["Group: %s"]:format(self:Fill(p.groupText, { spell = help, target = L["Friend"] })))
     end
     if own then
-        self:Print(L["Group: %s"]:format(self:Fill(p.selfText, own, self.playerName)))
+        self:Print(L["Group: %s"]:format(self:Fill(p.selfText, { spell = own, target = UnitName("player") })))
     end
 end
 
@@ -125,17 +141,17 @@ end
 function EA:GetOptions()
     local helpArgs, helpCount = spellToggles("help")   -- protective cooldowns on others
     local selfArgs, selfCount = spellToggles("self")   -- your own defensive cooldowns
-    -- A line saying your class has nothing to announce (Shaman, for example).
-    local noSpells
-    if helpCount + selfCount == 0 then
-        noSpells = { type = "description", order = 2, name = L["Your class has no spells EmergencyAnnounce announces."] }
-    end
+
+    -- LibSink's own options: where the group message goes. Shown as a section of our page.
+    local output = self:GetSinkAce3OptionsDataTable()
+    output.inline = true
+    output.order = 3
 
     return {
         type = "group",
         name = ADDON,
         -- By default, each option reads and writes the profile setting of the
-        -- same name (whisper, group, raid, whisperText...).
+        -- same name (whisper, whisperText, groupText, selfText).
         get = function(info) return self.db.profile[info[#info]] end,
         set = function(info, v) self.db.profile[info[#info]] = v end,
         args = {
@@ -149,58 +165,56 @@ function EA:GetOptions()
                         .. "\n|cff999999" .. L["Version %s"]:format(version) .. "|r"
                 end,
             },
-            -- Who gets told: the whisper, the group message, and where it goes in a raid.
-            announce = {
-                type = "group", inline = true, order = 1, name = L["Announce"],
-                args = {
-                    whisper = { type = "toggle", order = 1, name = L["Whisper the target"],
-                        desc = L["Whisper the person you cast your protective cooldown on. Never yourself, never an NPC."] },
-                    group = { type = "toggle", order = 2, name = L["Tell my group"],
-                        desc = L["Announce in party, raid or instance chat. Not in a group, only the whisper is sent."] },
-                    raid = { type = "select", order = 3, name = L["In a raid"],
-                        desc = L["Raid warning needs raid leader or assistant; otherwise it goes to raid chat."],
-                        values = { raid = L["Raid chat"], warning = L["Raid warning"],
-                            subgroup = L["My subgroup only"], off = L["Don't announce"] },
-                        sorting = { "raid", "warning", "subgroup", "off" },
-                        disabled = function() return not EA.db.profile.group end },
-                    channels = { type = "description", order = 4,
-                        name = "\n" .. L["Group messages go to party chat in a party and instance chat in groups the game made for you (dungeon finder, battlegrounds). In a raid, you choose above: raid chat, raid warning, your own subgroup, or nothing."]
-                            .. "\n" .. L["Not in a group: a protective cooldown on someone, such as a stranger you save while questing, is only whispered to them. Your own defensive cooldowns aren't announced, since there's no group to tell."] },
-                },
+            -- A line saying the addon has nothing for your class (a Shaman, for example).
+            wrongClass = {
+                type = "description", order = 0.5, fontSize = "medium",
+                name = L["Your class has no spells EmergencyAnnounce announces."],
+                hidden = function() return helpCount + selfCount > 0 end,
             },
-            none = noSpells,
+            -- The whisper.
+            whisper = {
+                type = "toggle", order = 1, width = "full", name = L["Whisper the target"],
+                desc = L["Whisper the person you cast your protective cooldown on. Never yourself, never an NPC."],
+            },
+            -- Where the group message goes: a line about the starting choice, then LibSink's section.
+            where = {
+                type = "description", order = 2,
+                name = L["Group messages start out going to the Group channel: party chat in a party, raid chat in a raid, instance chat in groups the game made for you (dungeon finder, battlegrounds). Pick another output below."]
+                    .. "\n" .. L["Not in a group: a protective cooldown on someone, such as a stranger you save while questing, is only whispered to them. Your own defensive cooldowns aren't announced, since there's no group to tell."] .. "\n",
+            },
+            output = output,
             -- One checkbox per protective cooldown on others; hidden if your class has none.
             spells = {
-                type = "group", inline = true, order = 2, name = L["Protective cooldowns on others"],
+                type = "group", inline = true, order = 4, name = L["Protective cooldowns on others"],
                 hidden = helpCount == 0,
                 args = helpArgs,
             },
             -- One checkbox per defensive cooldown of your own; hidden if your class has none.
             cooldowns = {
-                type = "group", inline = true, order = 3, name = L["My defensive cooldowns"],
+                type = "group", inline = true, order = 5, name = L["My defensive cooldowns"],
                 hidden = selfCount == 0,
                 args = selfArgs,
             },
             -- The three messages, each with a live preview, and the Preview button.
             messages = {
-                type = "group", inline = true, order = 4, name = L["Messages"],
+                type = "group", inline = true, order = 6, name = L["Messages"],
                 args = {
                     placeholders = { type = "description", order = 0,
                         name = L["{spell} is replaced with a link to the spell you cast. {target} is replaced with the name of the person you cast it on."] .. "\n" },
                     whisperText = { type = "input", order = 1, width = "full", name = L["Whisper text"],
                         desc = L["Whispered to the person you cast your protective cooldown on."],
-                        validate = checkText },
-                    whisperPreview = { type = "description", order = 2, name = function() return previewLine("whisperText") end },
+                        validate = textCheck("{spell}") },
+                    whisperPreview = { type = "description", order = 2, name = exampleWhisper },
                     groupText = { type = "input", order = 3, width = "full", name = L["Group text"],
                         desc = L["Sent to your group when you cast your protective cooldown on someone."],
-                        validate = checkText },
-                    groupPreview = { type = "description", order = 4, name = function() return previewLine("groupText") end },
+                        validate = textCheck("{spell}") },
+                    groupPreview = { type = "description", order = 4, name = function() return previewLine(exampleGroup()) end },
                     selfText = { type = "input", order = 5, width = "full", name = L["Defensive cooldown text"],
                         desc = L["Sent to your group when you use one of your own defensive cooldowns."],
-                        validate = checkText },
-                    selfPreview = { type = "description", order = 6, name = function() return previewLine("selfText") end },
+                        validate = textCheck("{spell}") },
+                    selfPreview = { type = "description", order = 6, name = function() return previewLine(exampleSelf()) end },
                     test = { type = "execute", order = 7, name = L["Preview"],
-                        desc = L["Show both messages in your own chat. Nothing is sent."],
+                        desc = L["Show your messages in your own chat. Nothing is sent."],
                         func = function() self:Preview() end },
                 },
             },
@@ -231,12 +245,17 @@ function EA:SetupOptions()
     self:RegisterChatCommand("emergencyannounce", "ChatCommand")
 end
 
+-- The options page.
+function EA:OpenOptions()
+    Settings.OpenToCategory(self.categoryID)
+end
+
 -- /ea opens the options page; /ea <option> [value] changes one setting;
 -- /ea help lists them. input: whatever was typed after the command.
 function EA:ChatCommand(input)
     input = strtrim(input)
     if input == "" then
-        Settings.OpenToCategory(self.categoryID)
+        self:OpenOptions()
         return
     end
     -- AceConfigCmd lists every option when given nothing.

@@ -9,9 +9,8 @@ globals = { "EmergencyAnnounceDB" }
 
 -- WoW API the addon reads. Add a name here when the code starts using it.
 read_globals = {
-    "LibStub", "CreateFrame", "issecretvalue", "strtrim", "CopyTable", "ChatTypeInfo", "Settings",
+    "LibStub", "CreateFrame", "issecretvalue", "strtrim", "CopyTable", "CreateColor", "ChatTypeInfo", "Settings",
     "C_Spell", "C_ChatInfo", "C_AddOns",
-    "UnitClass", "UnitName", "GetUnitName", "UnitIsPlayer", "UnitIsUnit", "UnitIsGroupLeader", "UnitIsGroupAssistant",
+    "UnitClass", "UnitName", "GetUnitName", "UnitIsPlayer", "UnitIsUnit",
     "IsInRaid", "IsInGroup", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime",
-    "LE_PARTY_CATEGORY_INSTANCE", "LE_PARTY_CATEGORY_HOME",
 }

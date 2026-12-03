@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Where the group message goes is now picked in a new **Output** section of the options (provided by LibSink). It starts on the Group channel: party chat in a party, raid chat in a raid, instance chat in groups the game made for you. You can pick another channel or show the message only on your own screen.
+- Removed the **Tell my group** switch and the **In a raid** choice (raid warning, my subgroup only, don't announce). In a raid, group messages now go to raid chat. If you had group messages turned off, pick **None** under Output.
+- When the game blocks chat, the line in your own chat now shows the message that wasn't sent.
+
 ## 1.3.5
 
 - Fixed: a protective cooldown cast on yourself could whisper you and name you in the group message, instead of saying "myself". The addon now recognizes you by your character, not by how your name is written, so a surname no longer gets in the way.

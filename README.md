@@ -52,7 +52,7 @@ You only see your own class's spells. Every rank of each spell counts.
 
 - **Only successful casts are announced**, for both kinds. Pressing the key repeatedly, being out of range or on cooldown, or being interrupted sends nothing.
 - **Whispers go to real players only**, never to you and never to NPCs. Only protective cooldowns on others are whispered.
-- **Party, raid or instance chat** is picked for you, and in a raid you choose raid chat, raid warning, your own subgroup or nothing. Not in a group, a protective cooldown on someone is only whispered to them, and your own defensive cooldowns aren't announced.
+- **Group messages go to the chat for the group you're in**: party, raid or instance chat. You can pick another output in the options. Not in a group, a protective cooldown on someone is only whispered to them, and your own defensive cooldowns aren't announced.
 - **Separate wording** for protective cooldowns on others and for your own defensive cooldowns.
 - **Works in any client language.** Spells are matched by the game's own spell names.
 - **Options page and profiles.** Esc > Options > AddOns > EmergencyAnnounce. Spell icons, the game's own spell descriptions on hover, and live previews of your messages in chat colours. Share one setup across characters or keep one per character.
@@ -68,29 +68,20 @@ If the cast fails (out of range, on cooldown, out of mana, interrupted), no conf
 
 What it doesn't check is what happens on the target afterwards. A successful cast means the spell went off, not that its effect stayed: a Rebirth still has to be accepted, and a blessing can be removed straight away. EmergencyAnnounce doesn't watch the target's buffs or read the combat log.
 
-## Party, raid and instance groups
+## Where the group message goes
 
-The group message goes to whichever chat fits the group you're in at that moment:
+By default, group messages go to the **Group** channel, which uses the chat for the group you're in:
 
 | You're in | Group message goes to |
 | --- | --- |
 | A party | Party chat |
-| A raid | Your choice (see below); raid chat by default |
+| A raid | Raid chat |
 | A group the game made for you (dungeon finder, battleground) | Instance chat |
 | Not in a group | No group message. A protective cooldown on someone, such as a stranger you save while questing, is only whispered to them. Your own defensive cooldowns aren't announced, since there's no group to tell. |
 
-### In a raid
+To send group messages somewhere else, use the **Output** section of the options (provided by [LibSink](https://www.curseforge.com/wow/addons/libsink-2-0)). You can pick a single channel such as party, raid or instance, or show the message only on your own screen: your chat window, the game's error text or floating combat text. Pick **None** to send no group message; whispers are still sent.
 
-Choose where the group message goes under **Announce > In a raid** in the options, or with `/ea raid <choice>`:
-
-| Choice | Command | Group message goes to |
-| --- | --- | --- |
-| Raid chat (default) | `/ea raid raid` | The whole raid |
-| Raid warning | `/ea raid warning` | The big warning text in the middle of everyone's screen. Only the raid leader and assistants can send it, so anyone else's message goes to raid chat instead. |
-| My subgroup only | `/ea raid subgroup` | Party chat, which in a raid reaches only your own five-person group |
-| Don't announce | `/ea raid off` | Nothing; whispers are still sent |
-
-In a raid, the whisper still reaches anyone in the raid, not just your own subgroup.
+The whisper doesn't depend on the output: it always goes to the person you cast on, and in a raid it reaches anyone in the raid, not just your own subgroup.
 
 ## Commands
 
@@ -99,8 +90,7 @@ In a raid, the whisper still reaches anyone in the raid, not just your own subgr
 | `/ea` | Open the options page |
 | `/ea help` | List every option you can change from chat |
 | `/ea whisper [on\|off]` | Whisper the person you cast your protective cooldown on |
-| `/ea group [on\|off]` | Tell your party or raid (both kinds) |
-| `/ea raid <raid\|warning\|subgroup\|off>` | Where the group message goes in a raid |
+| `/ea output` | List the outputs you can send group messages to |
 | `/ea <spell option> [on\|off]` | Turn a spell on or off, for example `/ea innervate on` or `/ea laststand off` |
 | `/ea whispertext <text>` | Whisper wording for protective cooldowns on others. `{spell}` and `{target}` are filled in |
 | `/ea grouptext <text>` | Group wording for protective cooldowns on others |
@@ -120,23 +110,16 @@ Default wording:
 ## Limits
 
 - WoW: Forever only (interface 16001).
-- The game sometimes blocks addon chat messages. When that happens, EmergencyAnnounce prints a line in your own chat instead of sending.
+- **Blocked chat.** The game sometimes blocks chat messages from addons. When that happens, EmergencyAnnounce shows the message in your own chat window instead.
+- **Raid warning.** LibSink's channel list includes raid warning, but only the raid leader and assistants can send one. From anyone else the message isn't delivered.
 
 ## Building and releasing
 
-Check the code with [luacheck](https://github.com/lunarmodules/luacheck) (settings in `.luacheckrc`; the bundled Ace3 libraries are skipped):
+Check the code with [luacheck](https://github.com/lunarmodules/luacheck) (settings in `.luacheckrc`; the bundled libraries are skipped):
 
 ```powershell
 luacheck .
 ```
-
-Build a zip locally (for testing):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
-
-This writes `dist\EmergencyAnnounce-<version>.zip`.
 
 To release a new version:
 
@@ -154,6 +137,7 @@ The [Release workflow](.github/workflows/release.yml) then runs the [BigWigs pac
 ## Credits
 
 - Built on [Ace3](https://github.com/WoWUIDev/Ace3) (AceAddon, AceConsole, AceDB, AceDBOptions, AceLocale, AceGUI, AceConfig), included in `Libs` under its own licence (`Libs/Ace3-LICENSE.txt`).
+- Where group messages go is handled by [LibSink-2.0](https://www.curseforge.com/wow/addons/libsink-2-0) by Funkeh and Rabbit, included in `Libs`.
 - Spell availability on WoW: Forever checked against [talentsforever.com](https://talentsforever.com) data, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Licence
