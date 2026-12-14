@@ -232,13 +232,7 @@ function EA:SetupOptions()
     self.categoryID = categoryID
 
     -- The Profiles page, made by AceDBOptions from our saved settings.
-    local profiles = LibStub("AceDBOptions-3.0"):GetOptionsTable(self.db)
-    -- Ace3 shares this page layout with every addon, so widen the "Current
-    -- Profile" line in our own copy only: Forever names ("Garreth Stonecrash")
-    -- don't fit its default width and wrap onto two lines.
-    profiles.args = CopyTable(profiles.args)
-    profiles.args.current.width = "double"
-    AceConfig:RegisterOptionsTable(ADDON .. "_Profiles", profiles)
+    AceConfig:RegisterOptionsTable(ADDON .. "_Profiles", LibStub("AceDBOptions-3.0"):GetOptionsTable(self.db))
     AceConfigDialog:AddToBlizOptions(ADDON .. "_Profiles", L["Profiles"], ADDON)
 
     self:RegisterChatCommand("ea", "ChatCommand")

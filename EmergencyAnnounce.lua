@@ -68,7 +68,7 @@ local me
 
 -- The cast you just pressed, waiting for the game to confirm it succeeded:
 -- { guid = cast ID, spell = chat link, target = name (nil: on yourself),
---   kind = "help"/"self", at = time pressed }. nil when nothing is waiting.
+--   kind = "help"/"self" }. nil when nothing is waiting.
 local pending
 
 -- A spell's name in the player's language, from its spell ID.
@@ -248,15 +248,16 @@ function EA:UNIT_SPELLCAST_SENT(_, target, castGUID, spellID)
     if not s or not self.db.profile.spells[s.key] then return end
     -- Your own defensive cooldowns, and casts sent without a target, are on you.
     if s.kind == "self" or target == "" then target = nil end
-    pending = { guid = castGUID, spell = self:SpellLink(spellID, s.name), target = target, kind = s.kind, at = GetTime() }
+    pending = { guid = castGUID, spell = self:SpellLink(spellID, s.name), target = target, kind = s.kind }
 end
 
 -- SUCCEEDED: the server confirms that same cast went off. Only now announce.
--- castGUID must match the cast remembered at SENT, within 5 seconds.
+-- castGUID must match the cast remembered at SENT: the game gives every cast
+-- its own ID.
 -- (The first value, the unit, is always "player".)
 function EA:UNIT_SPELLCAST_SUCCEEDED(_, castGUID)
     if issecretvalue(castGUID) or not pending or pending.guid ~= castGUID then return end
     local cast = pending
     pending = nil
-    if GetTime() - cast.at < 5 then self:Announce(cast.spell, cast.target, cast.kind) end
+    self:Announce(cast.spell, cast.target, cast.kind)
 end
