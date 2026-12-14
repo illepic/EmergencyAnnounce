@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+- Fixed: a profile you picked could be forgotten at the next login, putting you back on Default. It happened when another addon, such as Questie, came with a newer Ace3 than this one. This addon now comes with the latest Ace3 code, which saves your choice under your character's full name (first name and surname).
+- **After updating, check your profile.** If you picked one other than Default, you may need to pick it once more. The profiles themselves are kept.
+- A cast's confirmation is matched by the game's own ID for that one cast, so the extra 5 second limit is gone. Nothing changes in game.
+- The Profiles page is the standard Ace3 one again: its "Current Profile" line is no longer widened.
+
 ## 1.4.0
 
 - Where the group message goes is now picked in a new **Output** section of the options (provided by LibSink). It starts on the Group channel: party chat in a party, raid chat in a raid, instance chat in groups the game made for you. You can pick another channel or show the message only on your own screen.
