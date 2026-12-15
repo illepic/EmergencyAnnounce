@@ -7,6 +7,8 @@ A small WoW: Forever addon that announces two kinds of cooldown the moment your 
 
 ## Install
 
+Get it on [CurseForge](https://www.curseforge.com/wow/addons/emergencyannounce) with the CurseForge app, or install it by hand:
+
 1. Download `EmergencyAnnounce-<version>.zip` from the [Releases page](https://github.com/illepic/EmergencyAnnounce/releases/latest).
 2. Extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that you end up with `AddOns\EmergencyAnnounce\EmergencyAnnounce.toc`.
 3. Restart the game, then type `/ea` to open the options.
@@ -112,6 +114,13 @@ Default wording:
 - WoW: Forever only (interface 16001).
 - **Blocked chat.** The game sometimes blocks chat messages from addons. When that happens, EmergencyAnnounce shows the message in your own chat window instead.
 - **Raid warning.** LibSink's channel list includes raid warning, but only the raid leader and assistants can send one. From anyone else the message isn't delivered.
+
+## My other addons
+
+All on CurseForge:
+
+- [WipeInsurance](https://www.curseforge.com/wow/addons/wipeinsurance): for paladins, shows who to Divine Intervention before a wipe so they can rez everyone.
+- [CantHealAnnounce](https://www.curseforge.com/wow/addons/canthealannounce): for healers, tells your group when you can't heal and when you can again.
 
 ## Building and releasing
 
